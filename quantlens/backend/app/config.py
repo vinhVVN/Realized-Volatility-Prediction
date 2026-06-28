@@ -59,7 +59,7 @@ class Settings(BaseSettings):
 
     # Số lượng levels tải về trong REST snapshot ban đầu
     # Chọn 1000 để đảm bảo bao phủ đủ rộng cho order book nội bộ
-    BINANCE_SNAPSHOT_DEPTH: Literal[5, 10, 20, 50, 100, 500, 1000] = 1000
+    BINANCE_SNAPSHOT_DEPTH: int = 1000
 
     # ------------------------------------------------------------------ #
     # Redis Settings                                                       #
