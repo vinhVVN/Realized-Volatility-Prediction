@@ -113,6 +113,12 @@ class Settings(BaseSettings):
     WS_RECONNECT_BACKOFF_FACTOR: float = 2.0    # Mỗi lần fail nhân đôi delay
 
     # ------------------------------------------------------------------ #
+    # Supabase Settings                                                    #
+    # ------------------------------------------------------------------ #
+    SUPABASE_URL: str = ""
+    SUPABASE_KEY: str = ""
+
+    # ------------------------------------------------------------------ #
     # Validators                                                           #
     # ------------------------------------------------------------------ #
     @field_validator("BINANCE_SYMBOL", mode="before")

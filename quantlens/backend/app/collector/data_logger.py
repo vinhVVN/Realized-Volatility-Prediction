@@ -1,92 +1,91 @@
 """
-QuantLens — Real-time MLOps Data Logger
+QuantLens — Supabase Data Logger
 ==========================================
-Thu thập dữ liệu Features từ Redis và ghi vào CSV định kỳ (ví dụ mỗi giây)
-nhằm xây dựng Dataset huấn luyện mô hình LightGBM/NN dự đoán Volatility.
+Thu thập dữ liệu Features từ Redis và đẩy lên Supabase (PostgreSQL) định kỳ mỗi phút
+để phục vụ quá trình huấn luyện mô hình LightGBM/NN.
 """
 
 import asyncio
-import os
-from pathlib import Path
+import datetime
+from typing import Any, Dict
 
-import aiofiles
 from loguru import logger
+from supabase import create_client, Client
 
 from app.config import settings
 from app.services.redis_store import RedisStore
 
+
 class DataLogger:
-    def __init__(self, interval_s: float = 1.0, data_dir: str = "data"):
+    def __init__(self, interval_s: float = 60.0):
         self.interval_s = interval_s
         self.redis_store = RedisStore()
         self.is_running = False
         
-        # Đảm bảo thư mục data tồn tại
-        self.data_dir = Path(settings.APP_NAME.lower()).parent / data_dir
-        if not self.data_dir.exists():
-            # Nếu đang chạy từ backend/, thư mục data sẽ nằm ở root của quantlens
-            self.data_dir = Path(__file__).parent.parent.parent.parent / data_dir
-            self.data_dir.mkdir(parents=True, exist_ok=True)
+        # Kiểm tra config Supabase
+        if not settings.SUPABASE_URL or not settings.SUPABASE_KEY:
+            logger.warning("[Logger] SUPABASE_URL hoặc SUPABASE_KEY chưa được cấu hình!")
             
-        self.csv_path = self.data_dir / f"{settings.BINANCE_SYMBOL}_dataset.csv"
+        # Khởi tạo Supabase client đồng bộ
+        self.supabase: Client = create_client(
+            settings.SUPABASE_URL,
+            settings.SUPABASE_KEY
+        )
         
-        # Header chuẩn xác map 1:1 với dict features
-        self.headers = [
-            "timestamp_ms", "symbol", "tick_count", "wap", 
-            "bid_price1", "ask_price1", "mid_price", "spread_rel", "spread_abs", 
-            "volume_imbalance", "total_bid_volume", "total_ask_volume",
-            "log_return", "realized_volatility", "rv_window_size"
-        ]
+        self.table_name = "binance_features"
 
-    async def _init_csv(self):
-        """Khởi tạo file CSV và viết header nếu file chưa tồn tại."""
-        if not self.csv_path.exists():
-            async with aiofiles.open(self.csv_path, mode='w', encoding='utf-8') as f:
-                await f.write(",".join(self.headers) + "\n")
-            logger.info(f"[Logger] Created new dataset file: {self.csv_path}")
+    def _insert_to_supabase(self, data: Dict[str, Any]):
+        """Hàm đồng bộ (Synchronous) gọi Supabase SDK."""
+        return self.supabase.table(self.table_name).insert(data).execute()
 
     async def run(self):
-        """Vòng lặp thu thập dữ liệu chính."""
+        """Vòng lặp thu thập dữ liệu chính bất đồng bộ."""
         self.is_running = True
         await self.redis_store.connect()
-        await self._init_csv()
         
-        logger.info(f"[Logger] Started logging to {self.csv_path} every {self.interval_s}s")
+        logger.info(f"[Logger] Started logging to Supabase ({self.table_name}) every {self.interval_s}s")
         
         try:
             while self.is_running:
-                # 1. Fetch data từ Redis
-                market_data = await self.redis_store.get_market_data()
-                
-                # 2. Extract features
-                if market_data and "features" in market_data:
-                    features = market_data["features"]
+                try:
+                    # 1. Fetch data từ Redis
+                    market_data = await self.redis_store.get_market_data()
                     
-                    # 3. Format ra CSV line
-                    row = []
-                    for col in self.headers:
-                        val = features.get(col, "")
-                        # Format float precision để tránh file quá to
-                        if isinstance(val, float):
-                            val = f"{val:.8f}"
-                        row.append(str(val))
+                    if market_data and "features" in market_data:
+                        features = market_data["features"]
                         
-                    csv_line = ",".join(row) + "\n"
-                    
-                    # 4. Append bất đồng bộ (không block loop)
-                    async with aiofiles.open(self.csv_path, mode='a', encoding='utf-8') as f:
-                        await f.write(csv_line)
+                        # 2. Chuẩn bị payload khớp với schema Supabase:
+                        # timestamp, symbol, wap, spread_rel, volume_imbalance, realized_volatility
+                        ts_ms = features.get("timestamp_ms", 0)
+                        iso_timestamp = datetime.datetime.fromtimestamp(ts_ms / 1000.0, tz=datetime.timezone.utc).isoformat()
                         
-                else:
-                    logger.debug("[Logger] No features available in Redis, skipping...")
+                        payload = {
+                            "timestamp": iso_timestamp,
+                            "symbol": features.get("symbol", settings.BINANCE_SYMBOL.upper()),
+                            "wap": features.get("wap", 0.0),
+                            "spread_rel": features.get("spread_rel", 0.0),
+                            "volume_imbalance": features.get("volume_imbalance", 0.0),
+                            "realized_volatility": features.get("realized_volatility", 0.0)
+                        }
+                        
+                        # 3. Đẩy lên Supabase chạy trên thread pool để không block asyncio Event Loop
+                        response = await asyncio.to_thread(self._insert_to_supabase, payload)
+                        logger.debug(f"[Logger] Successfully inserted row into Supabase. Response: {response.data}")
+                            
+                    else:
+                        logger.debug("[Logger] No features available in Redis, skipping...")
+                        
+                except Exception as loop_err:
+                    # Bắt lỗi vòng lặp (vd rớt mạng Supabase) để không crash tiến trình
+                    logger.error(f"[Logger] Error in logging cycle: {loop_err}. Will retry next cycle.")
 
-                # Ngủ tới chu kỳ tiếp theo
+                # Ngủ tới chu kỳ tiếp theo (ví dụ 60s)
                 await asyncio.sleep(self.interval_s)
                 
         except asyncio.CancelledError:
             logger.info("[Logger] Shutdown requested.")
         except Exception as e:
-            logger.error(f"[Logger] Error: {e}")
+            logger.critical(f"[Logger] Fatal Error: {e}")
         finally:
             await self.stop()
 

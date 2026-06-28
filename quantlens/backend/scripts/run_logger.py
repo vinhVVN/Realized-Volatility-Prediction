@@ -36,11 +36,11 @@ async def main():
     logger.info("=" * 60)
     logger.info(f"  QuantLens MLOps Data Logger")
     logger.info(f"  Symbol  : {settings.BINANCE_SYMBOL.upper()}")
-    logger.info(f"  Interval: 1.0s (1 tick/s)")
+    logger.info(f"  Interval: 60.0s (1 log/minute)")
     logger.info("=" * 60)
     
-    # Snapshot mỗi giây (khớp với nhịp Ticker của Feature Engine)
-    logger_service = DataLogger(interval_s=1.0)
+    # Snapshot mỗi phút (đẩy lên Supabase)
+    logger_service = DataLogger(interval_s=60.0)
     
     loop = asyncio.get_running_loop()
 
