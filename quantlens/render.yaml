@@ -7,8 +7,8 @@ services:
     name: quantlens-data-pipeline
     env: python
     region: singapore # Hoặc frankfurt/oregon tùy vị trí gần bạn nhất
-    buildCommand: "cd backend && pip install -r requirements.txt"
-    startCommand: "cd backend && chmod +x start.sh && ./start.sh"
+    buildCommand: "cd quantlens/backend && pip install -r requirements.txt"
+    startCommand: "cd quantlens/backend && chmod +x start.sh && ./start.sh"
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.0
