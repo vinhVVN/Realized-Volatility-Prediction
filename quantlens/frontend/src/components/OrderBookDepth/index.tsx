@@ -32,6 +32,10 @@ export const OrderBookDepth = () => {
                 borderColor: 'rgba(255, 255, 255, 0.1)',
                 timeVisible: true,
                 secondsVisible: false,
+                tickMarkFormatter: (time: number) => Number(time).toFixed(2),
+            },
+            localization: {
+                timeFormatter: (time: number) => Number(time).toFixed(2),
             },
         });
 
