@@ -1,0 +1,26 @@
+services:
+  # ==============================================================================
+  # QuantLens Data Pipeline (Collector & Logger)
+  # Chạy ngầm liên tục để lấy data từ Binance -> Redis -> Supabase
+  # ==============================================================================
+  - type: worker
+    name: quantlens-data-pipeline
+    env: python
+    region: singapore # Hoặc frankfurt/oregon tùy vị trí gần bạn nhất
+    buildCommand: "cd backend && pip install -r requirements.txt"
+    startCommand: "cd backend && chmod +x start.sh && ./start.sh"
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.0
+      - key: ENV
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      - key: BINANCE_SYMBOL
+        value: btcusdt
+      - key: REDIS_URL
+        sync: false # Điền URL từ Upstash vào dashboard Render
+      - key: SUPABASE_URL
+        sync: false # Điền URL từ Supabase vào dashboard Render
+      - key: SUPABASE_KEY
+        sync: false # Điền Key từ Supabase vào dashboard Render

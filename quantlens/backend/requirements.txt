@@ -8,10 +8,14 @@ fastapi>=0.111.0
 uvicorn[standard]>=0.30.0
 
 # --- WebSocket & HTTP client ---
-websockets>=12.0
+websockets>=14.0       # Update for supabase realtime compatibility
 httpx>=0.27.0          # Async HTTP để fetch Binance REST snapshot
 
-# --- Data Store ---
+# --- Deployment & MLOps Database ---
+gunicorn>=21.2.0       # Required for production WSGI/ASGI deployments
+supabase>=2.31.0       # Supabase Python SDK
+aiofiles>=23.2.0       # Bất đồng bộ File I/O
+
 redis>=5.0.0           # redis-py v5: tích hợp async (thay thế aioredis)
 
 # --- Data Structures ---
