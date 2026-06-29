@@ -34,7 +34,7 @@ class XAIEngine:
         self.feature_names = {
             "wap": "Weighted Average Price (WAP)",
             "spread_rel": "Bid/Ask Spread",
-            "volume_imbalance": "Volume Imbalance",
+            "volume_imbalance": "Order Imbalance",
             "log_return": "Log Return",
             "realized_volatility": "Realized Volatility"
         }

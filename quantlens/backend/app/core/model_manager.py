@@ -7,11 +7,7 @@ mức độ biến động (Volatility) thời gian thực.
 
 import os
 from pathlib import Path
-from typing import Dict, Any
-
-import os
-from pathlib import Path
-from typing import Dict, Any
+from typing import Dict, Any, Tuple
 
 import joblib
 import numpy as np
@@ -52,16 +48,17 @@ class ModelManager:
         except Exception as e:
             logger.error(f"[ModelManager] Failed to load model: {e}. Running in Dummy Mode.")
 
-    def predict(self, features: Dict[str, Any]) -> float:
+    def predict(self, features: Dict[str, Any]) -> Tuple[float, bool]:
         """
         Nhận JSON features từ Redis, biến đổi thành mảng 2D cho model.predict().
         Xử lý lỗi Feature Shape Mismatch bằng cách padding số 0.
+        Trả về Tuple: (rv_pred, is_fallback)
         """
         # Nếu không có model (chưa tải lên) -> Trả về kết quả rule-based đơn giản
         if self.model is None:
             # Simple heuristic: RV hiện tại + 10% nhiễu
             current_rv = features.get("realized_volatility", 0.0)
-            return current_rv * 1.1
+            return current_rv * 1.1, True
 
         try:
             # 1. Trích xuất các features hiện tại
@@ -70,17 +67,18 @@ class ModelManager:
             imb = features.get("volume_imbalance", 0.0)
             rv = features.get("realized_volatility", 0.0)
             
-            # Khởi tạo vector đặc trưng
-            base_features = [wap, spread, imb, rv]
+            # Khởi tạo vector đặc trưng với kích thước đúng bằng expected_features
+            # Dùng np.zeros để đảm bảo độ an toàn tuyệt đối về Shape Mismatch
+            input_array = np.zeros(max(4, self.expected_features))
             
-            # 2. Xử lý Padding (Shape Mismatch)
-            # Mô hình Kaggle cũ có thể train trên 100+ cột.
-            # Ta dùng np.pad để đắp thêm số 0 cho đủ shape, tránh văng lỗi ValueError
-            if len(base_features) < self.expected_features:
-                pad_width = self.expected_features - len(base_features)
-                input_array = np.pad(base_features, (0, pad_width), 'constant', constant_values=0)
-            else:
-                input_array = np.array(base_features[:self.expected_features])
+            # Map 4 features cơ bản vào các index đầu tiên (Dummy Mapping)
+            input_array[0] = wap
+            input_array[1] = spread
+            input_array[2] = imb
+            input_array[3] = rv
+            
+            # Cắt array nếu vô tình nó lớn hơn expected_features (Rất hiếm)
+            input_array = input_array[:self.expected_features]
                 
             # LightGBM cần input mảng 2D: (1, num_features)
             input_2d = input_array.reshape(1, -1)
@@ -90,12 +88,12 @@ class ModelManager:
             
             # Đảm bảo kết quả là số vô hướng và >= 0
             rv_pred = max(0.0, float(prediction[0]))
-            return rv_pred
+            return rv_pred, False
 
         except Exception as e:
-            logger.error(f"[ModelManager] Predict error: {e}")
+            logger.exception(f"[ModelManager] Predict error: {e}")
             # Fallback
-            return features.get("realized_volatility", 0.0)
+            return features.get("realized_volatility", 0.0) * 1.1, True
 
     def predict_full(self, features: Dict[str, Any]) -> Dict[str, Any]:
         """
@@ -103,13 +101,17 @@ class ModelManager:
         để phục vụ Phase 4 XAI.
         """
         # 1. Dự báo Volatility
-        forecast_rv = self.predict(features)
+        forecast_rv, is_fallback = self.predict(features)
         
         # 2. Tính Risk Score & Regime
         risk_score, regime = self.xai_engine.compute_risk_score(forecast_rv)
         
         # 3. Trích xuất XAI Drivers
         top_drivers = self.xai_engine.update_and_get_drivers(features)
+        
+        # Nếu model thất bại, thông báo khẩn cấp cho UI
+        if is_fallback:
+            top_drivers.insert(0, "🔴 BÁO ĐỘNG: AI Model lỗi, đang dùng dữ liệu dự phòng!")
         
         return {
             "forecast_rv": forecast_rv,
