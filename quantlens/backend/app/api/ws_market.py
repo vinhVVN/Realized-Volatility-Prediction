@@ -37,7 +37,7 @@ async def websocket_market_endpoint(websocket: WebSocket):
 
     push_interval = settings.WS_PUSH_INTERVAL_MS / 1000.0  # Convert to seconds
     last_forecast_time = 0
-    cached_forecast = 0.0
+    cached_ai_block = None
 
     try:
         while True:
@@ -53,11 +53,13 @@ async def websocket_market_endpoint(websocket: WebSocket):
                     # Cập nhật dự báo nếu có feature mới (tiết kiệm CPU)
                     if current_ts > last_forecast_time:
                         # Dự báo chạy ngầm không chặn luồng WS
-                        cached_forecast = await asyncio.to_thread(model_manager.predict, features)
+                        cached_ai_block = await asyncio.to_thread(model_manager.predict_full, features)
                         last_forecast_time = current_ts
                         
                     # Nhúng forecast vào data gửi xuống
-                    features["forecast_rv"] = cached_forecast
+                    if cached_ai_block:
+                        market_data["ai"] = cached_ai_block
+                        features["forecast_rv"] = cached_ai_block["forecast_rv"]
                 
                 # Gửi xuống client
                 await websocket.send_json(market_data)

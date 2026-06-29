@@ -9,9 +9,15 @@ import os
 from pathlib import Path
 from typing import Dict, Any
 
+import os
+from pathlib import Path
+from typing import Dict, Any
+
 import joblib
 import numpy as np
 from loguru import logger
+
+from app.core.xai_engine import XAIEngine
 
 class ModelManager:
     def __init__(self, model_path: str = "models_weights/dummy_model.pkl"):
@@ -20,6 +26,7 @@ class ModelManager:
         self.model_path = self.project_root / model_path
         self.model = None
         self.expected_features = 0
+        self.xai_engine = XAIEngine(history_size=60, rv_ceiling=0.005)
         
         self._load_model()
 
@@ -89,3 +96,24 @@ class ModelManager:
             logger.error(f"[ModelManager] Predict error: {e}")
             # Fallback
             return features.get("realized_volatility", 0.0)
+
+    def predict_full(self, features: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Thực hiện dự báo và trả về toàn bộ bộ thông tin (Risk Score, Top Drivers)
+        để phục vụ Phase 4 XAI.
+        """
+        # 1. Dự báo Volatility
+        forecast_rv = self.predict(features)
+        
+        # 2. Tính Risk Score & Regime
+        risk_score, regime = self.xai_engine.compute_risk_score(forecast_rv)
+        
+        # 3. Trích xuất XAI Drivers
+        top_drivers = self.xai_engine.update_and_get_drivers(features)
+        
+        return {
+            "forecast_rv": forecast_rv,
+            "risk_score": risk_score,
+            "regime": regime,
+            "top_drivers": top_drivers
+        }
