@@ -13,9 +13,11 @@ from loguru import logger
 
 from app.config import settings
 from app.services.redis_store import RedisStore
+from app.core.model_manager import ModelManager
 
 router = APIRouter()
 redis_store = RedisStore()
+model_manager = ModelManager()
 
 @router.websocket("/ws/market")
 async def websocket_market_endpoint(websocket: WebSocket):
@@ -23,20 +25,19 @@ async def websocket_market_endpoint(websocket: WebSocket):
     WebSocket endpoint: /ws/market
     - Chấp nhận kết nối.
     - Lặp vô hạn mỗi `WS_PUSH_INTERVAL_MS`.
-    - Đọc `features` và `book` từ Redis (dùng pipeline via `get_market_data`).
+    - Đọc `features` và `book` từ Redis.
+    - Dự báo AI (LightGBM).
     - Đẩy xuống client dạng JSON.
     """
     await websocket.accept()
     logger.info(f"[WS] Client connected: {websocket.client}")
 
-    # Đảm bảo redis_store đã connected (thường thì lifespan trong main.py đã gọi,
-    # nhưng gọi connect() nhiều lần trên pool cùng 1 instance có thể cần check.
-    # Trong kiến trúc hiện tại, ta tái sử dụng global hoặc lifespan tự quản lý.
-    # Ở đây dùng instance riêng nhưng an toàn nhất là kết nối lại nếu chưa có pool).
     if redis_store._pool is None:
         await redis_store.connect()
 
     push_interval = settings.WS_PUSH_INTERVAL_MS / 1000.0  # Convert to seconds
+    last_forecast_time = 0
+    cached_forecast = 0.0
 
     try:
         while True:
@@ -44,7 +45,20 @@ async def websocket_market_endpoint(websocket: WebSocket):
             market_data = await redis_store.get_market_data()
 
             if market_data:
-                # market_data có dạng {"features": {...}, "book": {...}}
+                # Trích xuất features và tính AI forecast
+                if "features" in market_data and market_data["features"]:
+                    features = market_data["features"]
+                    current_ts = features.get("timestamp_ms", 0)
+                    
+                    # Cập nhật dự báo nếu có feature mới (tiết kiệm CPU)
+                    if current_ts > last_forecast_time:
+                        # Dự báo chạy ngầm không chặn luồng WS
+                        cached_forecast = await asyncio.to_thread(model_manager.predict, features)
+                        last_forecast_time = current_ts
+                        
+                    # Nhúng forecast vào data gửi xuống
+                    features["forecast_rv"] = cached_forecast
+                
                 # Gửi xuống client
                 await websocket.send_json(market_data)
             else:

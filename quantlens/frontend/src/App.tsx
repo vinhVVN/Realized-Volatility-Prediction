@@ -3,6 +3,8 @@ import { useMarketStore } from './store';
 import { useMarketSocket } from './hooks/useMarketSocket';
 import { FeatureInspector } from './components/FeatureInspector';
 import { OrderBookDepth } from './components/OrderBookDepth';
+import { ForecastChart } from './components/ForecastChart';
+import { VolatilityGauge } from './components/VolatilityGauge';
 import type { MarketDataPayload } from './lib/types';
 import './index.css';
 
@@ -35,10 +37,12 @@ function App() {
 
       <aside>
         <FeatureInspector />
+        <VolatilityGauge />
       </aside>
 
       <main>
         <OrderBookDepth />
+        <ForecastChart />
       </main>
     </div>
   );
