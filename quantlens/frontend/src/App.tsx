@@ -6,7 +6,7 @@ import { OrderBookDepth } from './components/OrderBookDepth';
 import { ForecastChart } from './components/ForecastChart';
 import { RiskGauge } from './components/RiskGauge';
 import { XAIPanel } from './components/XAIPanel';
-import { PnLSimulator } from './components/PnLSimulator';
+import { TradingConsole } from './components/TradingConsole';
 import type { MarketDataPayload } from './lib/types';
 import './index.css';
 
@@ -48,7 +48,7 @@ function App() {
       </main>
       
       <section style={{ gridColumn: '1 / -1' }} className="flex flex-col gap-6">
-        <PnLSimulator />
+        <TradingConsole />
         <XAIPanel />
       </section>
     </div>

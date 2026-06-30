@@ -118,39 +118,39 @@ export const OrderBookDepth = () => {
                 if (askData.length > 0) askSeriesRef.current.setData(askData);
 
                 // Update AI Order Lines
-                if (sim && sim.ai_bot) {
-                    const { current_bid_price, current_ask_price } = sim.ai_bot;
+                if (sim && sim.ai_copilot) {
+                    const { recommended_bid, recommended_ask } = sim.ai_copilot;
                     
-                    if (current_bid_price && current_bid_price > 0) {
+                    if (recommended_bid && recommended_bid > 0) {
                         if (!aiBidLineRef.current) {
                             aiBidLineRef.current = bidSeriesRef.current.createPriceLine({
-                                price: current_bid_price,
+                                price: recommended_bid,
                                 color: '#10b981',
                                 lineWidth: 2,
                                 lineStyle: 2, // Dashed
                                 axisLabelVisible: true,
-                                title: 'AI BID',
+                                title: 'AI RECOMMENDS',
                             });
                         } else {
-                            aiBidLineRef.current.applyOptions({ price: current_bid_price });
+                            aiBidLineRef.current.applyOptions({ price: recommended_bid });
                         }
                     } else if (aiBidLineRef.current) {
                         bidSeriesRef.current.removePriceLine(aiBidLineRef.current);
                         aiBidLineRef.current = null;
                     }
 
-                    if (current_ask_price && current_ask_price > 0) {
+                    if (recommended_ask && recommended_ask > 0) {
                         if (!aiAskLineRef.current) {
                             aiAskLineRef.current = askSeriesRef.current.createPriceLine({
-                                price: current_ask_price,
+                                price: recommended_ask,
                                 color: '#ef4444',
                                 lineWidth: 2,
                                 lineStyle: 2, // Dashed
                                 axisLabelVisible: true,
-                                title: 'AI ASK',
+                                title: 'AI RECOMMENDS',
                             });
                         } else {
-                            aiAskLineRef.current.applyOptions({ price: current_ask_price });
+                            aiAskLineRef.current.applyOptions({ price: recommended_ask });
                         }
                     } else if (aiAskLineRef.current) {
                         askSeriesRef.current.removePriceLine(aiAskLineRef.current);
