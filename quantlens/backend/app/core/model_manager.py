@@ -17,9 +17,9 @@ from app.core.xai_engine import XAIEngine
 
 class ModelManager:
     def __init__(self, model_path: str = "models_weights/dummy_model.pkl"):
-        # Resolve absolute path from project root
-        self.project_root = Path(__file__).parent.parent.parent.parent
-        self.model_path = self.project_root / model_path
+        # Resolve absolute path from backend root
+        self.backend_root = Path(__file__).parent.parent.parent
+        self.model_path = self.backend_root / model_path
         self.model = None
         self.expected_features = 0
         self.xai_engine = XAIEngine(history_size=60, rv_ceiling=0.005)

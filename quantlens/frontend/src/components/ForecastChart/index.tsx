@@ -74,7 +74,8 @@ export const ForecastChart = () => {
         const unsubscribe = useMarketStore.subscribe((state) => {
             if (!state.features || !rvSeriesRef.current || !forecastSeriesRef.current) return;
             
-            const { timestamp_ms, realized_volatility, forecast_rv } = state.features;
+            const { timestamp_ms, realized_volatility } = state.features;
+            const forecast_rv = state.ai?.forecast_rv;
             
             // lightweight-charts needs time in seconds
             const timeInSeconds = Math.floor(timestamp_ms / 1000) as any;
