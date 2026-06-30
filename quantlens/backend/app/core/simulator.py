@@ -1,6 +1,7 @@
+import uuid
 from dataclasses import dataclass, field
 from collections import deque
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Tuple
 import time
 
 @dataclass
@@ -11,153 +12,186 @@ class Trade:
     qty: float
 
 @dataclass
-class BotState:
-    cash: float = 100_000.0     # USD
-    inventory: float = 0.0      # Số lượng BTC
-    realized_pnl: float = 0.0   # USD
+class Order:
+    id: str
+    action: str  # "BUY" or "SELL"
+    price: float
+    qty: float
+
+@dataclass
+class UserTraderState:
+    cash: float = 100_000.0
+    inventory: float = 0.0
+    average_entry_price: float = 0.0
+    realized_pnl: float = 0.0
+    unrealized_pnl: float = 0.0
     trade_count: int = 0
-    log: deque = field(default_factory=lambda: deque(maxlen=10))
+    log: deque = field(default_factory=lambda: deque(maxlen=20))
     recent_trades: deque = field(default_factory=lambda: deque(maxlen=20))
-    current_bid_price: float = 0.0
-    current_ask_price: float = 0.0
+    active_orders: List[Order] = field(default_factory=list)
+    ai_guard_active: bool = True
+
+    def update_pnl(self, current_wap: float):
+        if abs(self.inventory) < 1e-6:
+            self.inventory = 0.0
+            self.unrealized_pnl = 0.0
+            self.average_entry_price = 0.0
+        else:
+            self.unrealized_pnl = self.inventory * (current_wap - self.average_entry_price)
 
     def equity(self, current_wap: float) -> float:
-        """Tổng tài sản (Tiền mặt + Giá trị hàng tồn kho quy đổi theo WAP hiện tại)"""
         return self.cash + (self.inventory * current_wap)
-
-class BaselineBot:
-    """Bot giao dịch cố định Spread (0.005%), không phòng vệ rủi ro."""
-    def __init__(self):
-        self.state = BotState()
-        self.half_spread = 0.00005
-        self.max_inventory = 0.5
-        self.qty = 0.01
-        self.name = "Baseline"
-
-    def update(self, wap: float, best_bid: float, best_ask: float, risk_score: float) -> None:
-        p_ask = wap * (1 + self.half_spread)
-        p_bid = wap * (1 - self.half_spread)
-        
-        self.state.current_ask_price = p_ask
-        self.state.current_bid_price = p_bid
-
-        # Mô phỏng khớp lệnh: Nếu giá Bid thực tế >= giá Ask của Bot -> Bot Bán được
-        if best_bid >= p_ask:
-            # Ràng buộc tồn kho: Nếu bán làm inventory < -max_inventory thì cấm
-            if self.state.inventory - self.qty >= -self.max_inventory:
-                self.state.cash += p_ask * self.qty
-                self.state.inventory -= self.qty
-                self.state.trade_count += 1
-                self.state.realized_pnl = self.state.equity(wap) - 100_000.0
-                self.state.recent_trades.appendleft(Trade(time.time(), "SELL", p_ask, self.qty))
-
-        # Nếu giá Ask thực tế <= giá Bid của Bot -> Bot Mua được
-        if best_ask <= p_bid:
-            # Ràng buộc tồn kho: Nếu mua làm inventory > max_inventory thì cấm
-            if self.state.inventory + self.qty <= self.max_inventory:
-                self.state.cash -= p_bid * self.qty
-                self.state.inventory += self.qty
-                self.state.trade_count += 1
-                self.state.realized_pnl = self.state.equity(wap) - 100_000.0
-                self.state.recent_trades.appendleft(Trade(time.time(), "BUY", p_bid, self.qty))
-
-
-class AIBot:
-    """Bot giao dịch thông minh, co giãn Spread dựa vào AI Risk Score."""
-    def __init__(self):
-        self.state = BotState()
-        self.max_inventory = 0.5
-        self.qty = 0.01
-        self.name = "AI-Assisted"
-        self.last_action_msg = ""
-
-    def update(self, wap: float, best_bid: float, best_ask: float, risk_score: float) -> None:
-        # 1. Đọc Risk Score và định hình Spread (Risk Appetite tinh chỉnh)
-        if risk_score < 50:
-            half_spread = 0.00005  # Tấn công -> Ăn dày thanh khoản
-            action_msg = "Tấn công gom thanh khoản"
-        elif risk_score < 80:
-            half_spread = 0.0001   # Bình thường
-            action_msg = "Giữ nhịp bình thường"
-        elif risk_score < 95:
-            half_spread = 0.0005   # Phòng thủ -> Nới rộng spread
-            action_msg = "Nới rộng Spread phòng thủ"
-        else:
-            half_spread = None    # Bão cực lớn (>=95) -> Hủy lệnh
-            action_msg = "HỦY LỆNH, né bão"
-
-        if action_msg != self.last_action_msg:
-            self.state.log.appendleft(f"⚡ [{self.name}] {action_msg} — Risk={risk_score:.1f}")
-            self.last_action_msg = action_msg
-
-        if half_spread is None:
-            self.state.current_ask_price = 0.0
-            self.state.current_bid_price = 0.0
-            return  # Không đặt lệnh
-
-        p_ask = wap * (1 + half_spread)
-        p_bid = wap * (1 - half_spread)
-        
-        self.state.current_ask_price = p_ask
-        self.state.current_bid_price = p_bid
-
-        # 2. Khớp lệnh
-        if best_bid >= p_ask:
-            if self.state.inventory - self.qty >= -self.max_inventory:
-                self.state.cash += p_ask * self.qty
-                self.state.inventory -= self.qty
-                self.state.trade_count += 1
-                self.state.realized_pnl = self.state.equity(wap) - 100_000.0
-                self.state.recent_trades.appendleft(Trade(time.time(), "SELL", p_ask, self.qty))
-
-        if best_ask <= p_bid:
-            if self.state.inventory + self.qty <= self.max_inventory:
-                self.state.cash -= p_bid * self.qty
-                self.state.inventory += self.qty
-                self.state.trade_count += 1
-                self.state.realized_pnl = self.state.equity(wap) - 100_000.0
-                self.state.recent_trades.appendleft(Trade(time.time(), "BUY", p_bid, self.qty))
-
 
 class SimulatorEngine:
     def __init__(self):
-        self.baseline_bot = BaselineBot()
-        self.ai_bot = AIBot()
+        self.user_state = UserTraderState()
         self.tick_count = 0
+        self.last_ai_msg = ""
+        self.pending_commands: deque = deque()
+
+    def enqueue_command(self, cmd_type: str, payload: Any):
+        self.pending_commands.append((cmd_type, payload))
+
+    def _execute_trade(self, action: str, price: float, qty: float):
+        if action == "BUY":
+            cost = price * qty
+            self.user_state.cash -= cost
+            
+            if self.user_state.inventory >= 0:
+                total_val = (self.user_state.inventory * self.user_state.average_entry_price) + cost
+                self.user_state.inventory += qty
+                self.user_state.average_entry_price = total_val / self.user_state.inventory
+            else:
+                close_qty = min(abs(self.user_state.inventory), qty)
+                profit = close_qty * (self.user_state.average_entry_price - price)
+                self.user_state.realized_pnl += profit
+                
+                self.user_state.inventory += qty
+                
+                if abs(self.user_state.inventory) < 1e-6:
+                    self.user_state.inventory = 0.0
+                    self.user_state.average_entry_price = 0.0
+                elif self.user_state.inventory > 0:
+                    self.user_state.average_entry_price = price
+
+        elif action == "SELL":
+            revenue = price * qty
+            self.user_state.cash += revenue
+            
+            if self.user_state.inventory <= 0:
+                total_val = (abs(self.user_state.inventory) * self.user_state.average_entry_price) + revenue
+                self.user_state.inventory -= qty
+                self.user_state.average_entry_price = total_val / abs(self.user_state.inventory)
+            else:
+                close_qty = min(self.user_state.inventory, qty)
+                profit = close_qty * (price - self.user_state.average_entry_price)
+                self.user_state.realized_pnl += profit
+                
+                self.user_state.inventory -= qty
+                
+                if abs(self.user_state.inventory) < 1e-6:
+                    self.user_state.inventory = 0.0
+                    self.user_state.average_entry_price = 0.0
+                elif self.user_state.inventory < 0:
+                    self.user_state.average_entry_price = price
+
+        self.user_state.trade_count += 1
+        self.user_state.recent_trades.appendleft(Trade(time.time(), action, price, qty))
+        self.user_state.log.appendleft(f"[USER] Khớp lệnh {action} {qty} BTC @ ${price:.2f}")
+
+    def _process_commands(self, wap: float):
+        while self.pending_commands:
+            cmd_type, payload = self.pending_commands.popleft()
+            if cmd_type == 'TOGGLE_GUARD':
+                self.user_state.ai_guard_active = bool(payload)
+                msg = f"[USER] AI Guard đã được {'BẬT' if payload else 'TẮT'}."
+                self.user_state.log.appendleft(msg)
+            elif cmd_type == 'MARKET_BUY':
+                qty = float(payload)
+                self._execute_trade("BUY", wap, qty)
+            elif cmd_type == 'MARKET_SELL':
+                qty = float(payload)
+                self._execute_trade("SELL", wap, qty)
+            elif cmd_type == 'LIMIT_BUY':
+                self.user_state.active_orders.append(Order(str(uuid.uuid4())[:8], "BUY", payload['price'], payload['qty']))
+                self.user_state.log.appendleft(f"[USER] Đặt Limit BUY {payload['qty']} BTC @ ${payload['price']:.2f}")
+            elif cmd_type == 'LIMIT_SELL':
+                self.user_state.active_orders.append(Order(str(uuid.uuid4())[:8], "SELL", payload['price'], payload['qty']))
+                self.user_state.log.appendleft(f"[USER] Đặt Limit SELL {payload['qty']} BTC @ ${payload['price']:.2f}")
+            elif cmd_type == 'CANCEL_ORDER':
+                self.user_state.active_orders = [o for o in self.user_state.active_orders if o.id != payload]
+
+    def _cross_limit_orders(self, best_bid: float, best_ask: float):
+        remaining_orders = []
+        for order in self.user_state.active_orders:
+            executed = False
+            if order.action == "BUY" and best_ask <= order.price:
+                self._execute_trade("BUY", order.price, order.qty)
+                executed = True
+            elif order.action == "SELL" and best_bid >= order.price:
+                self._execute_trade("SELL", order.price, order.qty)
+                executed = True
+            
+            if not executed:
+                remaining_orders.append(order)
+                
+        self.user_state.active_orders = remaining_orders
+
+    def ai_guard_orchestrator(self, wap: float, risk_score: float) -> Tuple[float, float]:
+        if risk_score < 40:
+            recommended_half_spread = 0.00005
+            ai_status = f"[AI]: Thị trường ổn định. Vùng mua tối ưu quanh ${wap*(1-recommended_half_spread):.2f}. Sẵn sàng đỡ lệnh."
+        elif risk_score < 75:
+            recommended_half_spread = 0.0002
+            ai_status = f"[AI]: Đang có biến động nhẹ. Khuyến nghị nới spread ra xa WAP."
+        else:
+            recommended_half_spread = None
+            ai_status = f"🚨 [AI ALERT]: Biến động vọt ngưỡng (Risk={risk_score:.1f})! Rút toàn bộ thanh khoản."
+
+        if ai_status != self.last_ai_msg:
+            self.user_state.log.appendleft(ai_status)
+            self.last_ai_msg = ai_status
+
+        if self.user_state.ai_guard_active and risk_score >= 75:
+            if len(self.user_state.active_orders) > 0:
+                self.user_state.active_orders.clear()
+                self.user_state.log.appendleft(f"🚨 [AI ALERT]: Bão thanh khoản! Đã chủ động hủy toàn bộ lệnh chờ để bảo vệ vốn!")
+
+        if recommended_half_spread is not None:
+            bid = wap * (1 - recommended_half_spread)
+            ask = wap * (1 + recommended_half_spread)
+        else:
+            bid = 0.0
+            ask = 0.0
+            
+        return bid, ask
 
     def step(self, wap: float, best_bid: float, best_ask: float, risk_score: float) -> Dict[str, Any]:
-        """
-        Cập nhật cả 2 Bot trong 1 tick và trả về state dictionary.
-        """
         self.tick_count += 1
         
-        # Khởi động cưỡng bức (Warm-up Bypass)
-        if self.tick_count <= 10:
-            effective_risk = 50.0
-        else:
-            effective_risk = risk_score
-            
-        self.baseline_bot.update(wap, best_bid, best_ask, effective_risk)
-        self.ai_bot.update(wap, best_bid, best_ask, effective_risk)
+        self._process_commands(wap)
+        self._cross_limit_orders(best_bid, best_ask)
         
-        ai_trades = [{"timestamp": t.timestamp, "action": t.action, "price": t.price, "qty": t.qty} for t in self.ai_bot.state.recent_trades]
-        # Ta cũng có thể lấy trade của baseline nếu cần, nhưng UI tập trung vào AI bot.
-        
+        self.user_state.update_pnl(wap)
+        ai_bid, ai_ask = self.ai_guard_orchestrator(wap, risk_score)
+
+        recent_trades_list = [{"timestamp": t.timestamp, "action": t.action, "price": t.price, "qty": t.qty} for t in self.user_state.recent_trades]
+        active_orders_list = [{"id": o.id, "action": o.action, "price": o.price, "qty": o.qty} for o in self.user_state.active_orders]
+
         return {
-            "baseline": {
-                "equity": self.baseline_bot.state.equity(wap),
-                "realized_pnl": self.baseline_bot.state.realized_pnl,
-                "trade_count": self.baseline_bot.state.trade_count,
-                "inventory": self.baseline_bot.state.inventory,
+            "user": {
+                "equity": self.user_state.equity(wap),
+                "realized_pnl": self.user_state.realized_pnl,
+                "unrealized_pnl": self.user_state.unrealized_pnl,
+                "trade_count": self.user_state.trade_count,
+                "inventory": self.user_state.inventory,
+                "ai_guard_active": self.user_state.ai_guard_active,
+                "recent_trades": recent_trades_list,
+                "active_orders": active_orders_list
             },
-            "ai_bot": {
-                "equity": self.ai_bot.state.equity(wap),
-                "realized_pnl": self.ai_bot.state.realized_pnl,
-                "trade_count": self.ai_bot.state.trade_count,
-                "inventory": self.ai_bot.state.inventory,
-                "current_bid_price": self.ai_bot.state.current_bid_price,
-                "current_ask_price": self.ai_bot.state.current_ask_price,
-                "recent_trades": ai_trades
+            "ai_copilot": {
+                "recommended_bid": ai_bid,
+                "recommended_ask": ai_ask,
             },
-            "last_event": self.ai_bot.state.log[0] if self.ai_bot.state.log else "Khởi tạo hệ thống..."
+            "last_event": self.user_state.log[0] if self.user_state.log else "Khởi tạo Terminal..."
         }

@@ -397,6 +397,17 @@ class BinanceCollector:
                 features_dict = feature_snap.to_dict()
                 ai_result = await asyncio.to_thread(self._model_manager.predict_full, features_dict)
                 
+                # Pop commands from Redis
+                try:
+                    while True:
+                        cmd_data = await self._redis._client.lpop("market:commands")
+                        if not cmd_data:
+                            break
+                        cmd = orjson.loads(cmd_data)
+                        self._simulator.enqueue_command(cmd["type"], cmd["payload"])
+                except Exception as e:
+                    logger.error(f"Error popping commands: {e}")
+
                 # Simulator Step
                 sim_result = self._simulator.step(
                     wap=feature_snap.wap,

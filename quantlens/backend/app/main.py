@@ -64,3 +64,14 @@ app.include_router(ws_market.router)
 async def health_check():
     """Kiểm tra trạng thái của Backend."""
     return {"status": "ok", "app": settings.APP_NAME, "version": settings.APP_VERSION}
+
+@app.post("/api/command")
+async def handle_command(cmd: dict):
+    """Nhận lệnh từ Trading Console và đẩy vào Redis Queue cho Simulator"""
+    import orjson
+    from app.api.ws_market import redis_store
+    if getattr(redis_store, "_client", None) is None:
+        return {"status": "error", "msg": "Redis not connected"}
+    
+    await redis_store._client.rpush("market:commands", orjson.dumps(cmd))
+    return {"status": "queued"}
