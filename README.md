@@ -26,6 +26,12 @@ Hệ thống được thiết kế với tư duy của một **Machine Learning 
 2. **Ẩn Giấu Trật Tự Thời Gian (Time-series Scrambling):** Kaggle đã xáo trộn (randomize) hoàn toàn trường `time_id`, phá vỡ trật tự thời gian thực tế. Điều này khiến các kỹ thuật Validation truyền thống trở nên vô dụng và gây ra thảm họa Data Leakage.
 3. **Nhiễu Thị Trường Cực Đoan (Market Noise):** Môi trường HFT chứa lượng nhiễu khổng lồ. Các mô hình Neural Network tiêu chuẩn (như 1D-CNN) bị bùng nổ gradient (Gradient Explosion) và phân kỳ không phanh, dẫn đến điểm Baseline ban đầu là một thảm họa (RMSPE 0.77407).
 4. **Strict Offline Inference:** Toàn bộ pipeline dự đoán phải hoạt động trong môi trường hoàn toàn cách ly (không có Internet), vô hiệu hóa việc cài đặt thêm package hay download weights từ bên ngoài.
+---
+
+<img width="1422" height="1111" alt="image" src="https://github.com/user-attachments/assets/0dc67802-1a2c-43c8-96c1-d70fe25cb5cd" />
+
+<img width="1414" height="1089" alt="image" src="https://github.com/user-attachments/assets/8016c6c2-be04-4231-8f86-153151f68ecd" />
+
 
 ---
 
