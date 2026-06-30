@@ -111,9 +111,9 @@ Dự án không dừng lại ở các Jupyter Notebooks tĩnh mà đã tiến h�
 * **Frontend Visualization:** React, Zustand (State Management), Lightweight-charts, Framer Motion, Tailwind CSS.
 
 ### ⚡ Core Features
-* **Live Microstructure Pipeline:** Reconstructing L2 Order Book & features (WAP, Spread) via WebSocket stream.
-* **AI-Driven Risk Engine:** Real-time Volatility forecasting mapped to a $0-100$ Risk Score, powered by $O(1)$ Rolling Z-Score cho Explainable AI (XAI) rationale.
-* **Dual-Agent PnL Simulator:** Stateful matching engine simulating real-time Market Making execution (Baseline vs AI-Assisted) to prove tangible business value.
+* **Live Microstructure Pipeline:** Tái tạo Order Book (L2) và trích xuất các đặc trưng vi mô (WAP, Spread) theo thời gian thực thông qua luồng WebSocket.
+* **AI-Driven Risk Engine:** Dự báo biến động (Volatility) real-time và ánh xạ thành Điểm Rủi Ro (Risk Score) từ $0-100$, tích hợp thuật toán Rolling Z-Score $O(1)$ nhằm diễn giải rõ ràng quyết định của AI (Explainable AI - XAI).
+* **Dual-Agent PnL Simulator:** Engine khớp lệnh mô phỏng chiến lược Market Making thực tế (Baseline so với AI-Assisted) nhằm chứng minh trực quan biên độ lợi nhuận và giá trị thương mại.
 
 ### 🏗️ Real-time Architecture
 ```text
