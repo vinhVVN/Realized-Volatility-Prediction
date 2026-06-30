@@ -137,12 +137,11 @@ class RedisStore:
             logger.warning(f"[RedisStore] push_book failed: {e}")
             return False
 
-    async def push_both(
-        self, feature_snap: FeatureSnapshot, book_snap: BookSnapshot
+    async def push_full_state(
+        self, feature_snap: FeatureSnapshot, book_snap: BookSnapshot, ai_data: dict, sim_data: dict
     ) -> None:
         """
-        Convenience: push features và book trong một lần gọi.
-        Sử dụng pipeline để gộp 2 SET commands thành 1 network round-trip.
+        Push toàn bộ state (features, book, ai, sim) trong 1 pipeline.
         """
         if not self._client:
             return
@@ -164,16 +163,19 @@ class RedisStore:
             },
             option=orjson.OPT_SERIALIZE_NUMPY,
         )
+        ai_data_json = orjson.dumps(ai_data, option=orjson.OPT_SERIALIZE_NUMPY)
+        sim_data_json = orjson.dumps(sim_data, option=orjson.OPT_SERIALIZE_NUMPY)
 
         try:
-            # Pipeline: gộp nhiều commands → 1 round-trip duy nhất
             async with self._client.pipeline(transaction=False) as pipe:
                 pipe.set(settings.REDIS_FEATURES_KEY, feature_data, ex=settings.REDIS_FEATURES_TTL_S)
                 pipe.set(settings.REDIS_BOOK_KEY, book_data, ex=settings.REDIS_BOOK_TTL_S)
+                pipe.set("ql:ai", ai_data_json, ex=settings.REDIS_FEATURES_TTL_S)
+                pipe.set("ql:sim", sim_data_json, ex=settings.REDIS_FEATURES_TTL_S)
                 await pipe.execute()
 
         except (RedisConnectionError, RedisTimeoutError) as e:
-            logger.warning(f"[RedisStore] push_both pipeline failed: {e}")
+            logger.warning(f"[RedisStore] push_full_state pipeline failed: {e}")
 
     # ================================================================
     # Read Operations (dùng bởi FastAPI WebSocket endpoint)
@@ -222,9 +224,11 @@ class RedisStore:
             async with self._client.pipeline(transaction=False) as pipe:
                 pipe.get(settings.REDIS_FEATURES_KEY)
                 pipe.get(settings.REDIS_BOOK_KEY)
+                pipe.get("ql:ai")
+                pipe.get("ql:sim")
                 results = await pipe.execute()
 
-            features_raw, book_raw = results
+            features_raw, book_raw, ai_raw, sim_raw = results
 
             if features_raw is None and book_raw is None:
                 return None
@@ -234,6 +238,10 @@ class RedisStore:
                 payload["features"] = orjson.loads(features_raw)
             if book_raw:
                 payload["book"] = orjson.loads(book_raw)
+            if ai_raw:
+                payload["ai"] = orjson.loads(ai_raw)
+            if sim_raw:
+                payload["sim"] = orjson.loads(sim_raw)
             return payload
 
         except (RedisConnectionError, RedisTimeoutError) as e:

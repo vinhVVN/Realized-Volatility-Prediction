@@ -23,20 +23,19 @@ async def websocket_market_endpoint(websocket: WebSocket):
     WebSocket endpoint: /ws/market
     - Chấp nhận kết nối.
     - Lặp vô hạn mỗi `WS_PUSH_INTERVAL_MS`.
-    - Đọc `features` và `book` từ Redis (dùng pipeline via `get_market_data`).
+    - Đọc `features` và `book` từ Redis.
+    - Dự báo AI (LightGBM).
     - Đẩy xuống client dạng JSON.
     """
     await websocket.accept()
     logger.info(f"[WS] Client connected: {websocket.client}")
 
-    # Đảm bảo redis_store đã connected (thường thì lifespan trong main.py đã gọi,
-    # nhưng gọi connect() nhiều lần trên pool cùng 1 instance có thể cần check.
-    # Trong kiến trúc hiện tại, ta tái sử dụng global hoặc lifespan tự quản lý.
-    # Ở đây dùng instance riêng nhưng an toàn nhất là kết nối lại nếu chưa có pool).
     if redis_store._pool is None:
         await redis_store.connect()
 
     push_interval = settings.WS_PUSH_INTERVAL_MS / 1000.0  # Convert to seconds
+    last_forecast_time = 0
+    cached_ai_block = None
 
     try:
         while True:
@@ -44,8 +43,7 @@ async def websocket_market_endpoint(websocket: WebSocket):
             market_data = await redis_store.get_market_data()
 
             if market_data:
-                # market_data có dạng {"features": {...}, "book": {...}}
-                # Gửi xuống client
+                # Gửi xuống client trực tiếp (bao gồm features, book, ai, sim)
                 await websocket.send_json(market_data)
             else:
                 # Nếu không có data, gửi payload rỗng hoặc ping để báo server vẫn sống

@@ -26,6 +26,12 @@ Hệ thống được thiết kế với tư duy của một **Machine Learning 
 2. **Ẩn Giấu Trật Tự Thời Gian (Time-series Scrambling):** Kaggle đã xáo trộn (randomize) hoàn toàn trường `time_id`, phá vỡ trật tự thời gian thực tế. Điều này khiến các kỹ thuật Validation truyền thống trở nên vô dụng và gây ra thảm họa Data Leakage.
 3. **Nhiễu Thị Trường Cực Đoan (Market Noise):** Môi trường HFT chứa lượng nhiễu khổng lồ. Các mô hình Neural Network tiêu chuẩn (như 1D-CNN) bị bùng nổ gradient (Gradient Explosion) và phân kỳ không phanh, dẫn đến điểm Baseline ban đầu là một thảm họa (RMSPE 0.77407).
 4. **Strict Offline Inference:** Toàn bộ pipeline dự đoán phải hoạt động trong môi trường hoàn toàn cách ly (không có Internet), vô hiệu hóa việc cài đặt thêm package hay download weights từ bên ngoài.
+---
+
+<img width="1422" height="1111" alt="image" src="https://github.com/user-attachments/assets/0dc67802-1a2c-43c8-96c1-d70fe25cb5cd" />
+
+<img width="1414" height="1089" alt="image" src="https://github.com/user-attachments/assets/8016c6c2-be04-4231-8f86-153151f68ecd" />
+
 
 ---
 
@@ -98,6 +104,48 @@ Hệ thống được thiết kế với tư duy của một **Machine Learning 
 | **Final System** | **Hybrid Ensemble + Surgical Memory Nuke** | 🟢 **< 2GB Peak** | **`0.24940` (Tập Test Private của cuộc thi)** |
 
 *Thành tựu lớn nhất không chỉ nằm ở con số RMSPE, mà là việc xây dựng thành công một kiến trúc Quantitative Pipeline bền bỉ, không rò rỉ dữ liệu, và có thể deploy trực tiếp vào môi trường Production của các Tech Studios.*
+
+---
+
+## 🌐 Nền Tảng Thời Gian Thực: QuantLens - AI Market Risk & Execution Simulator
+
+Dự án không dừng lại ở các Jupyter Notebooks tĩnh mà đã tiến hóa thành một **Real-time Web Platform** cấp độ Enterprise. QuantLens ứng dụng trực tiếp lõi AI đã huấn luyện để giả lập Market Making trên luồng dữ liệu Live từ sàn Binance, mang lại trải nghiệm thị giác và bằng chứng kinh tế (tangible business value) trực quan.
+
+**Real-time Tech Stack:**
+* **Backend Engine:** FastAPI, Python `asyncio`, WebSockets.
+* **Data Layer:** Redis Pipeline (High-performance State Management), Supabase.
+* **Frontend Visualization:** React, Zustand (State Management), Lightweight-charts, Framer Motion, Tailwind CSS.
+
+### ⚡ Core Features
+* **Live Microstructure Pipeline:** Tái tạo Order Book (L2) và trích xuất các đặc trưng vi mô (WAP, Spread) theo thời gian thực thông qua luồng WebSocket.
+* **AI-Driven Risk Engine:** Dự báo biến động (Volatility) real-time và ánh xạ thành Điểm Rủi Ro (Risk Score) từ $0-100$, tích hợp thuật toán Rolling Z-Score $O(1)$ nhằm diễn giải rõ ràng quyết định của AI (Explainable AI - XAI).
+* **Dual-Agent PnL Simulator:** Engine khớp lệnh mô phỏng chiến lược Market Making thực tế (Baseline so với AI-Assisted) nhằm chứng minh trực quan biên độ lợi nhuận và giá trị thương mại.
+
+### 🏗️ Real-time Architecture
+```text
+[Binance WebSocket] (L2 Order Book & Trades)
+       │
+       ▼ (Async Ingestion & Feature Engineering)
+[QuantLens Collector / FastAPI] 
+       │
+       ├─> [LightGBM Inference Engine] ──> Forecast RV
+       │                                     │
+       ├─> [XAI Risk Engine] <───────────────┘
+       │     (Z-Score Drivers & 0-100 Risk Score)
+       │
+       ├─> [PnL Simulator Engine]
+       │     (Baseline Bot vs AI-Assisted Bot matching logic)
+       │
+       ▼ (Pipeline push_full_state)
+[Redis In-Memory Store]
+       │
+       ▼ (Direct Passthrough Broadcast)
+[WebSocket Endpoint (ws_market)]
+       │
+       ▼
+[React Frontend Dashboard]
+ (Order Book Depth, Equity Curves, Execution Ticker)
+```
 
 ---
 

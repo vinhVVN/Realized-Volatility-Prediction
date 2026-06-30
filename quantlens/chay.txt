@@ -1,0 +1,10 @@
+cd f:\finance_time_series\quantlens\backend
+python -m scripts.run_collector
+
+
+cd f:\finance_time_series\quantlens\backend
+python -m scripts.run_server
+
+
+cd f:\finance_time_series\quantlens\frontend
+npm run dev

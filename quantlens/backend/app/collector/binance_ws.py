@@ -59,6 +59,8 @@ from websockets.exceptions import (
 from app.config import settings
 from app.core.feature_engine import FeatureEngine
 from app.core.order_book import OrderBook
+from app.core.model_manager import ModelManager
+from app.core.simulator import SimulatorEngine
 from app.services.redis_store import RedisStore
 
 
@@ -75,6 +77,8 @@ class BinanceCollector:
         self._symbol = settings.BINANCE_SYMBOL
         self._order_book = OrderBook(symbol=self._symbol)
         self._feature_engine = FeatureEngine(order_book=self._order_book)
+        self._model_manager = ModelManager()
+        self._simulator = SimulatorEngine()
         self._redis = RedisStore()
 
         # asyncio.Queue: buffer event giữa WS listener và processor
@@ -369,10 +373,9 @@ class BinanceCollector:
         """
         Chạy mỗi FEATURE_TICK_INTERVAL_S giây:
           1. Gọi FeatureEngine.compute()
-          2. Push kết quả vào Redis (features + book levels)
-
-        Sử dụng "drift correction" để đảm bảo tick đều đặn,
-        không bị drift do thời gian compute.
+          2. Gọi ModelManager để dự đoán AI
+          3. Cập nhật SimulatorEngine
+          4. Push kết quả vào Redis
         """
         interval = settings.FEATURE_TICK_INTERVAL_S
         logger.info(
@@ -390,8 +393,31 @@ class BinanceCollector:
                 # Lấy book snapshot để push kèm
                 book_snap = self._order_book.get_top_n(n=20)  # top 20 cho UI
 
-                # Push vào Redis (pipeline: 1 round-trip)
-                await self._redis.push_both(feature_snap, book_snap)
+                # AI Inference (Chạy trong thread pool để không block loop)
+                features_dict = feature_snap.to_dict()
+                ai_result = await asyncio.to_thread(self._model_manager.predict_full, features_dict)
+                
+                # Pop commands from Redis
+                try:
+                    while True:
+                        cmd_data = await self._redis._client.lpop("market:commands")
+                        if not cmd_data:
+                            break
+                        cmd = orjson.loads(cmd_data)
+                        self._simulator.enqueue_command(cmd["type"], cmd["payload"])
+                except Exception as e:
+                    logger.error(f"Error popping commands: {e}")
+
+                # Simulator Step
+                sim_result = self._simulator.step(
+                    wap=feature_snap.wap,
+                    best_bid=feature_snap.bid_price1,
+                    best_ask=feature_snap.ask_price1,
+                    risk_score=ai_result["risk_score"]
+                )
+
+                # Push vào Redis
+                await self._redis.push_full_state(feature_snap, book_snap, ai_result, sim_result)
                 self._features_pushed += 1
 
                 if self._features_pushed % 60 == 0:  # Log mỗi phút
@@ -400,6 +426,7 @@ class BinanceCollector:
                         f"#{self._features_pushed} ticks | "
                         f"WAP={feature_snap.wap:.2f} | "
                         f"RV={feature_snap.realized_volatility:.6f} | "
+                        f"Risk={ai_result['risk_score']} | "
                         f"Imbalance={feature_snap.volume_imbalance:+.4f}"
                     )
             else:

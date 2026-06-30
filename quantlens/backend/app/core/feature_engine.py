@@ -83,8 +83,7 @@ class FeatureEngine:
         self._book = order_book
         self._symbol = order_book.symbol
         self._tick_count: int = 0
-        # Rolling WAP: maxlen=600 → 10 phút @ 1 tick/s (khớp Optiver)
-        self._wap_history: deque[float] = deque(maxlen=settings.RV_WINDOW_SIZE)
+        self._log_returns: deque[float] = deque(maxlen=600)
         self._prev_wap: float | None = None
         self._last_snapshot: FeatureSnapshot | None = None
         logger.info(
@@ -126,15 +125,20 @@ class FeatureEngine:
         log_return = 0.0
         if self._prev_wap is not None and self._prev_wap > 0 and wap > 0:
             log_return = math.log(wap / self._prev_wap)
+            # Lưu trữ log_return vào deque để tính RV chuẩn xác
+            self._log_returns.append(log_return)
 
-        # 5. Update rolling history
-        self._wap_history.append(wap)
         self._prev_wap = wap
 
-        # 6. Realized Volatility (rolling)
-        rv, rv_window = _compute_realized_volatility(self._wap_history)
+        # 5. Realized Volatility (strict rolling window)
+        n = len(self._log_returns)
+        rv = 0.0
+        if n > 0:
+            arr = np.array(self._log_returns)
+            # Tổng bình phương của các phần tử TRONG deque hiện tại
+            rv = float(np.sqrt(np.sum(arr ** 2)))
 
-        # 7. Piggy-back: trigger pruning on the 1s tick
+        # 6. Piggy-back: trigger pruning on the 1s tick
         pruned = self._book.prune_if_needed()
         if pruned > 0:
             logger.debug(f"[FeatureEngine:{self._symbol.upper()}] Pruned {pruned} stale levels.")
@@ -145,7 +149,7 @@ class FeatureEngine:
             mid_price=mid_price, spread_rel=spread_rel, spread_abs=spread_abs,
             volume_imbalance=volume_imbalance,
             total_bid_volume=total_bid_vol, total_ask_volume=total_ask_vol,
-            log_return=log_return, realized_volatility=rv, rv_window_size=rv_window,
+            log_return=log_return, realized_volatility=rv, rv_window_size=n,
             book_is_live=self._book.is_live,
             bid_levels=self._book.bid_depth, ask_levels=self._book.ask_depth,
         )
@@ -154,7 +158,7 @@ class FeatureEngine:
         logger.debug(
             f"[FeatureEngine:{self._symbol.upper()}] Tick #{self._tick_count}: "
             f"WAP={wap:.2f}, Spread={spread_rel*100:.4f}%, "
-            f"Imbalance={volume_imbalance:+.4f}, RV={rv:.6f} ({rv_window}tks)"
+            f"Imbalance={volume_imbalance:+.4f}, RV={rv:.6f} ({n}tks)"
         )
         return snapshot
 
@@ -173,19 +177,3 @@ def _compute_wap(bid_p: float, bid_q: float, ask_p: float, ask_q: float) -> floa
     if denom == 0:
         return (bid_p + ask_p) / 2.0
     return (bid_p * ask_q + ask_p * bid_q) / denom
-
-
-def _compute_realized_volatility(wap_history: deque[float]) -> tuple[float, int]:
-    """
-    RV = √(Σ r_t²) với r_t = ln(WAP_t / WAP_{t-1}).
-    Vectorized bằng numpy. Trả về (rv, n_ticks_in_window).
-    """
-    n = len(wap_history)
-    if n < 2:
-        return 0.0, n
-    prices = np.fromiter(wap_history, dtype=np.float64, count=n)
-    log_returns = np.diff(np.log(prices))
-    valid = log_returns[np.isfinite(log_returns)]
-    if len(valid) == 0:
-        return 0.0, n
-    return float(np.sqrt(np.sum(valid ** 2))), len(valid) + 1
