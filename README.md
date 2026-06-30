@@ -101,6 +101,48 @@ Hệ thống được thiết kế với tư duy của một **Machine Learning 
 
 ---
 
+## 🌐 Nền Tảng Thời Gian Thực: QuantLens - AI Market Risk & Execution Simulator
+
+Dự án không dừng lại ở các Jupyter Notebooks tĩnh mà đã tiến hóa thành một **Real-time Web Platform** cấp độ Enterprise. QuantLens ứng dụng trực tiếp lõi AI đã huấn luyện để giả lập Market Making trên luồng dữ liệu Live từ sàn Binance, mang lại trải nghiệm thị giác và bằng chứng kinh tế (tangible business value) trực quan.
+
+**Real-time Tech Stack:**
+* **Backend Engine:** FastAPI, Python `asyncio`, WebSockets.
+* **Data Layer:** Redis Pipeline (High-performance State Management), Supabase.
+* **Frontend Visualization:** React, Zustand (State Management), Lightweight-charts, Framer Motion, Tailwind CSS.
+
+### ⚡ Core Features
+* **Live Microstructure Pipeline:** Reconstructing L2 Order Book & features (WAP, Spread) via WebSocket stream.
+* **AI-Driven Risk Engine:** Real-time Volatility forecasting mapped to a $0-100$ Risk Score, powered by $O(1)$ Rolling Z-Score cho Explainable AI (XAI) rationale.
+* **Dual-Agent PnL Simulator:** Stateful matching engine simulating real-time Market Making execution (Baseline vs AI-Assisted) to prove tangible business value.
+
+### 🏗️ Real-time Architecture
+```text
+[Binance WebSocket] (L2 Order Book & Trades)
+       │
+       ▼ (Async Ingestion & Feature Engineering)
+[QuantLens Collector / FastAPI] 
+       │
+       ├─> [LightGBM Inference Engine] ──> Forecast RV
+       │                                     │
+       ├─> [XAI Risk Engine] <───────────────┘
+       │     (Z-Score Drivers & 0-100 Risk Score)
+       │
+       ├─> [PnL Simulator Engine]
+       │     (Baseline Bot vs AI-Assisted Bot matching logic)
+       │
+       ▼ (Pipeline push_full_state)
+[Redis In-Memory Store]
+       │
+       ▼ (Direct Passthrough Broadcast)
+[WebSocket Endpoint (ws_market)]
+       │
+       ▼
+[React Frontend Dashboard]
+ (Order Book Depth, Equity Curves, Execution Ticker)
+```
+
+---
+
 ## 📂 Cấu Trúc Mã Nguồn (Directory Structure)
 ```bash
 .

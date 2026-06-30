@@ -13,11 +13,9 @@ from loguru import logger
 
 from app.config import settings
 from app.services.redis_store import RedisStore
-from app.core.model_manager import ModelManager
 
 router = APIRouter()
 redis_store = RedisStore()
-model_manager = ModelManager()
 
 @router.websocket("/ws/market")
 async def websocket_market_endpoint(websocket: WebSocket):
@@ -45,23 +43,7 @@ async def websocket_market_endpoint(websocket: WebSocket):
             market_data = await redis_store.get_market_data()
 
             if market_data:
-                # Trích xuất features và tính AI forecast
-                if "features" in market_data and market_data["features"]:
-                    features = market_data["features"]
-                    current_ts = features.get("timestamp_ms", 0)
-                    
-                    # Cập nhật dự báo nếu có feature mới (tiết kiệm CPU)
-                    if current_ts > last_forecast_time:
-                        # Dự báo chạy ngầm không chặn luồng WS
-                        cached_ai_block = await asyncio.to_thread(model_manager.predict_full, features)
-                        last_forecast_time = current_ts
-                        
-                    # Nhúng forecast vào data gửi xuống
-                    if cached_ai_block:
-                        market_data["ai"] = cached_ai_block
-                        features["forecast_rv"] = cached_ai_block["forecast_rv"]
-                
-                # Gửi xuống client
+                # Gửi xuống client trực tiếp (bao gồm features, book, ai, sim)
                 await websocket.send_json(market_data)
             else:
                 # Nếu không có data, gửi payload rỗng hoặc ping để báo server vẫn sống

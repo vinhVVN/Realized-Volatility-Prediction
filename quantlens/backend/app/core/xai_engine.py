@@ -12,11 +12,10 @@ import numpy as np
 from typing import Dict, Any, List, Tuple
 
 class XAIEngine:
-    def __init__(self, history_size: int = 60, rv_ceiling: float = 0.005):
+    def __init__(self, history_size: int = 600, rv_ceiling: float = 0.02):
         """
-        :param history_size: Số lượng ticks giữ lại để tính Z-Score (mặc định 60s).
-        :param rv_ceiling: Ngưỡng RV (99th percentile) để map ra điểm 100. 
-                           Giá trị 0.005 là kinh nghiệm từ tập Optiver.
+        :param history_size: Số lượng ticks giữ lại (mặc định 600s = 10 phút).
+        :param rv_ceiling: Ngưỡng RV (99th percentile) cơ sở.
         """
         self.history_size = history_size
         self.rv_ceiling = rv_ceiling
@@ -46,15 +45,21 @@ class XAIEngine:
         # Tránh lỗi chia cho 0 hoặc RV âm
         safe_rv = max(0.0, forecast_rv)
         
-        # Risk Score tuyến tính (có thể đổi thành log nếu RV phân bố đuôi dài)
-        score = min(100.0, (safe_rv / self.rv_ceiling) * 100.0)
+        # Dynamic RV Ceiling: Chia RV hiện tại cho Rolling Max RV của lịch sử (hoặc rv_ceiling mặc định)
+        dynamic_ceiling = self.rv_ceiling
+        if len(self.history["realized_volatility"]) > 0:
+            max_hist_rv = max(self.history["realized_volatility"])
+            dynamic_ceiling = max(self.rv_ceiling, max_hist_rv * 1.5)
+            
+        # Risk Score tuyến tính
+        score = min(100.0, (safe_rv / dynamic_ceiling) * 100.0)
         
         # Phân loại Regime
-        if score < 30:
+        if score < 50:
             regime = "Stable"
-        elif score < 60:
-            regime = "Watch"
         elif score < 80:
+            regime = "Watch"
+        elif score < 95:
             regime = "Risky"
         else:
             regime = "Critical"

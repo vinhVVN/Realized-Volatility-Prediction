@@ -89,47 +89,76 @@ export const OrderBookDepth = () => {
         };
     }, []);
 
-    // Subscribe to Zustand store changes directly to avoid React re-renders!
+    const aiBidLineRef = useRef<any>(null);
+    const aiAskLineRef = useRef<any>(null);
+
     useEffect(() => {
         const unsubscribe = useMarketStore.subscribe((state) => {
             if (!state.book || !bidSeriesRef.current || !askSeriesRef.current || !chartInstanceRef.current) return;
             
             const book = state.book;
-            
-            // Reconstruct cumulative order book depth
-            // We map price to 'time' axis (must be increasing). 
-            // Lightweight charts needs unique strictly increasing timestamps.
+            const sim = state.sim;
             
             try {
-                // Bids are sorted descending by default in backend. We need to reverse them for the chart (ascending price).
                 const reversedBids = [...book.bids].reverse();
                 
                 let cumBidVol = 0;
                 const bidData = reversedBids.map(b => {
                     cumBidVol += b[1];
-                    return { 
-                        time: b[0] as any, // using price as time (X-axis)
-                        value: cumBidVol 
-                    };
+                    return { time: b[0] as any, value: cumBidVol };
                 });
 
                 let cumAskVol = 0;
                 const askData = book.asks.map(a => {
                     cumAskVol += a[1];
-                    return { 
-                        time: a[0] as any, 
-                        value: cumAskVol 
-                    };
+                    return { time: a[0] as any, value: cumAskVol };
                 });
 
-                // Set data
                 if (bidData.length > 0) bidSeriesRef.current.setData(bidData);
                 if (askData.length > 0) askSeriesRef.current.setData(askData);
 
-                // Auto fit scale initially
-                // chartInstanceRef.current.timeScale().fitContent();
+                // Update AI Order Lines
+                if (sim && sim.ai_bot) {
+                    const { current_bid_price, current_ask_price } = sim.ai_bot;
+                    
+                    if (current_bid_price && current_bid_price > 0) {
+                        if (!aiBidLineRef.current) {
+                            aiBidLineRef.current = bidSeriesRef.current.createPriceLine({
+                                price: current_bid_price,
+                                color: '#10b981',
+                                lineWidth: 2,
+                                lineStyle: 2, // Dashed
+                                axisLabelVisible: true,
+                                title: 'AI BID',
+                            });
+                        } else {
+                            aiBidLineRef.current.applyOptions({ price: current_bid_price });
+                        }
+                    } else if (aiBidLineRef.current) {
+                        bidSeriesRef.current.removePriceLine(aiBidLineRef.current);
+                        aiBidLineRef.current = null;
+                    }
+
+                    if (current_ask_price && current_ask_price > 0) {
+                        if (!aiAskLineRef.current) {
+                            aiAskLineRef.current = askSeriesRef.current.createPriceLine({
+                                price: current_ask_price,
+                                color: '#ef4444',
+                                lineWidth: 2,
+                                lineStyle: 2, // Dashed
+                                axisLabelVisible: true,
+                                title: 'AI ASK',
+                            });
+                        } else {
+                            aiAskLineRef.current.applyOptions({ price: current_ask_price });
+                        }
+                    } else if (aiAskLineRef.current) {
+                        askSeriesRef.current.removePriceLine(aiAskLineRef.current);
+                        aiAskLineRef.current = null;
+                    }
+                }
             } catch (err) {
-                // Ignore duplicate time errors when price levels clash
+                // Ignore duplicate time errors
             }
         });
 
