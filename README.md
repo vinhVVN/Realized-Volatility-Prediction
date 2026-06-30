@@ -30,7 +30,8 @@ Hệ thống được thiết kế với tư duy của một **Machine Learning 
 
 <img width="1422" height="1111" alt="image" src="https://github.com/user-attachments/assets/0dc67802-1a2c-43c8-96c1-d70fe25cb5cd" />
 
-<img width="1449" height="969" alt="image" src="https://github.com/user-attachments/assets/373e5bb8-81b3-43fd-8b55-560b893cc062" />
+<img width="1414" height="1089" alt="image" src="https://github.com/user-attachments/assets/8016c6c2-be04-4231-8f86-153151f68ecd" />
+
 
 ---
 
